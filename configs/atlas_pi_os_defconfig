@@ -1,0 +1,50 @@
+# Atlas Pi OS defconfig - based on upstream Buildroot raspberrypi4_64_defconfig
+# (Buildroot 2025.02.20, pinned - see BUILDROOT.md).
+# Lines marked [ATLAS] are our changes layered on the upstream base.
+BR2_aarch64=y
+BR2_cortex_a72=y
+BR2_ARM_FPU_VFPV4=y
+BR2_PACKAGE_HOST_LINUX_HEADERS_CUSTOM_6_6=y
+BR2_TOOLCHAIN_BUILDROOT_CXX=y
+BR2_GLOBAL_PATCH_DIR="board/raspberrypi/patches"
+BR2_DOWNLOAD_FORCE_CHECK_HASHES=y
+BR2_SYSTEM_DHCP="eth0"
+BR2_ROOTFS_POST_BUILD_SCRIPT="board/raspberrypi4-64/post-build.sh"
+BR2_ROOTFS_POST_IMAGE_SCRIPT="board/raspberrypi4-64/post-image.sh"
+BR2_LINUX_KERNEL=y
+BR2_LINUX_KERNEL_CUSTOM_TARBALL=y
+BR2_LINUX_KERNEL_CUSTOM_TARBALL_LOCATION="$(call github,raspberrypi,linux,576cc10e1ed50a9eacffc7a05c796051d7343ea4)/linux-576cc10e1ed50a9eacffc7a05c796051d7343ea4.tar.gz"
+BR2_LINUX_KERNEL_DEFCONFIG="bcm2711"
+BR2_LINUX_KERNEL_DTS_SUPPORT=y
+BR2_LINUX_KERNEL_INTREE_DTS_NAME="broadcom/bcm2711-rpi-4-b broadcom/bcm2711-rpi-400 broadcom/bcm2711-rpi-cm4 broadcom/bcm2711-rpi-cm4s"
+BR2_LINUX_KERNEL_NEEDS_HOST_OPENSSL=y
+BR2_PACKAGE_BUSYBOX_SHOW_OTHERS=y
+BR2_PACKAGE_XZ=y
+BR2_PACKAGE_RPI_FIRMWARE=y
+BR2_PACKAGE_RPI_FIRMWARE_VARIANT_PI4=y
+BR2_PACKAGE_RPI_FIRMWARE_CONFIG_FILE="board/raspberrypi4-64/config_4_64bit.txt"
+BR2_PACKAGE_KMOD=y
+BR2_PACKAGE_KMOD_TOOLS=y
+BR2_TARGET_ROOTFS_EXT2=y
+BR2_TARGET_ROOTFS_EXT2_4=y
+BR2_TARGET_ROOTFS_EXT2_SIZE="256M"
+# BR2_TARGET_ROOTFS_TAR is not set
+BR2_PACKAGE_HOST_DOSFSTOOLS=y
+BR2_PACKAGE_HOST_GENIMAGE=y
+BR2_PACKAGE_HOST_KMOD_XZ=y
+BR2_PACKAGE_HOST_MTOOLS=y
+# [ATLAS] Hostname (placeholder project name; Jon has not named the distro)
+BR2_SYSTEM_HOSTNAME="atlaspi"
+# [ATLAS] Dropbear SSH (small; OpenSSH deliberately NOT included)
+BR2_PACKAGE_DROPBEAR=y
+# [ATLAS] GPIO / I2C / SPI userland tools. Kernel side: the bcm2711 defconfig
+# already builds the BCM2835 I2C/SPI drivers; enabling the buses on the Pi 4
+# header is via config.txt dtparams at full-build stage (see SPEC.md).
+BR2_PACKAGE_I2C_TOOLS=y
+BR2_PACKAGE_LIBGPIOD=y
+BR2_PACKAGE_LIBGPIOD_TOOLS=y
+# [ATLAS] operatord + demo service + init script, via rootfs overlay.
+# Read-only-root intent: rootfs is ext2 built by Buildroot; the running
+# system remounts / read-only (fstab/init, see SPEC.md) with tmpfs for
+# /tmp, /var/log and /run, plus a separate writable config partition.
+BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_ATLAS_PI_OS_PATH)/board/atlas-pi-os/rootfs-overlay"

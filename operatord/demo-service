@@ -1,0 +1,21 @@
+#!/bin/sh
+# demo-service - simulated service for the operatord self-heal proof.
+# Real services on the Pi would be daemons started the same way: a start
+# command that daemonises and writes a pidfile operatord can check.
+set -u
+PID_FILE="${DEMO_PID_FILE:-/run/operatord/demo.pid}"
+HEARTBEAT_FILE="${DEMO_HEARTBEAT_FILE:-/run/operatord/demo.heartbeat}"
+mkdir -p "$(dirname "$PID_FILE")" 2>/dev/null || true
+
+if [ "${1:-}" = "--loop" ]; then
+    trap 'exit 0' TERM INT
+    while true; do
+        date -u '+%Y-%m-%dT%H:%M:%SZ' > "$HEARTBEAT_FILE" 2>/dev/null || true
+        sleep 2
+    done
+fi
+
+# Start mode: spawn the loop, record its pid, exit.
+"$0" --loop &
+echo $! > "$PID_FILE"
+echo "demo-service started (pid $!)"

@@ -1,0 +1,11 @@
+#!/bin/sh
+# BusyBox/SysV init script for operatord (NOT systemd).
+DAEMON=/usr/sbin/operatord
+case "$1" in
+  start) echo "Starting operatord..."; OPERATORD_INTERVAL=30 $DAEMON daemon >/var/log/operatord.log 2>&1 & echo $! > /run/operatord-daemon.pid ;;
+  stop)  [ -f /run/operatord-daemon.pid ] && kill "$(cat /run/operatord-daemon.pid)" 2>/dev/null; echo "operatord stopped" ;;
+  restart) "$0" stop; sleep 1; "$0" start ;;
+  status) $DAEMON status ;;
+  *) echo "Usage: $0 {start|stop|restart|status}"; exit 1 ;;
+esac
+exit 0

@@ -1,0 +1,11 @@
+#!/bin/sh
+# gpio-button - STUB for the breadboard button proof (see SPEC.md).
+# On the Pi: reads a BCM input pin (pull-up) and prints pressed/released.
+PIN="${1:-27}"
+if [ ! -d /sys/class/gpio ] && [ ! -e /dev/gpiochip0 ]; then
+    echo "gpio-button: no GPIO hardware visible on this machine - this tool runs on the Pi."
+    echo "gpio-button: planned proof: read button on BCM $PIN, print its state once."
+    exit 3
+fi
+echo "gpio-button: TODO on-Pi implementation (sysfs export BCM $PIN as input, read value)"
+exit 3

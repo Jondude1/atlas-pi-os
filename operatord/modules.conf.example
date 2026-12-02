@@ -1,0 +1,7 @@
+# modules.conf - format: name|enabled(true/false)|description
+# Modules are pre-approved, curated units (Omarchy-style: chosen in advance,
+# not a package buffet). Enabling one is Tier 1: do + log, reversible.
+base|true|Core system: networking, SSH, operatord
+gpio-lab|false|Breadboard GPIO/I2C/SPI tools (blink, button)
+mqtt|false|MQTT client for Home Assistant on Nexus
+ha-bridge|false|Home Assistant bridge (talks to HA on Nexus, never a local HA)

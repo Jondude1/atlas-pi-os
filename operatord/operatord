@@ -1,0 +1,177 @@
+#!/bin/sh
+# operatord - Atlas Pi OS (placeholder name) operator daemon.
+# POSIX shell, BusyBox-compatible, no dependencies beyond coreutils/BusyBox applets.
+# operatord is NOT an LLM. It is the local hands + guardrails. Intelligence
+# comes from the brain chain documented in SPEC.md (Hermes -> Nexus backup ->
+# offline safe-mode rules, which are the Tier 0 rules implemented here).
+set -u
+
+CONFIG_DIR="${OPERATORD_CONFIG_DIR:-/etc/operatord}"
+STATE_DIR="${OPERATORD_STATE_DIR:-/var/lib/operatord}"
+RUN_DIR="${OPERATORD_RUN_DIR:-/run/operatord}"
+LOG_FILE="${OPERATORD_LOG_FILE:-$STATE_DIR/action.log.jsonl}"
+SERVICES_FILE="${OPERATORD_SERVICES_FILE:-$CONFIG_DIR/services.conf}"
+MODULES_FILE="${OPERATORD_MODULES_FILE:-$CONFIG_DIR/modules.conf}"
+INTERVAL="${OPERATORD_INTERVAL:-30}"
+
+mkdir -p "$STATE_DIR" "$RUN_DIR" "$STATE_DIR/backups" 2>/dev/null || true
+
+json_escape() {
+    # Minimal JSON string escaping for values we control.
+    printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+now_utc() { date -u '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || date; }
+
+# log_action EVENT SERVICE MESSAGE OUTCOME TIER
+log_action() {
+    _event="$1"; _svc="$2"; _msg="$3"; _outcome="$4"; _tier="${5:-0}"
+    _line="{\"ts\":\"$(now_utc)\",\"event\":\"$(json_escape "$_event")\",\"tier\":$_tier,\"service\":\"$(json_escape "$_svc")\",\"message\":\"$(json_escape "$_msg")\",\"outcome\":\"$(json_escape "$_outcome")\"}"
+    printf '%s\n' "$_line" >> "$LOG_FILE" 2>/dev/null || printf '%s\n' "$_line"
+    printf '%s\n' "$_msg"
+}
+
+pid_alive() {
+    [ -n "${1:-}" ] && [ -d "/proc/$1" ] && kill -0 "$1" 2>/dev/null
+}
+
+service_pid() {
+    [ -f "$1" ] && cat "$1" 2>/dev/null || printf ''
+}
+
+rootfs_state() {
+    _opts=$(awk '$2=="/" {print $4}' /proc/mounts 2>/dev/null | head -n 1)
+    case ",$_opts," in
+        *,ro,*) printf 'read-only' ;;
+        *) if [ -n "$_opts" ]; then printf 'writable'; else printf 'unknown'; fi ;;
+    esac
+}
+
+net_interfaces() {
+    _out=""
+    for _i in /sys/class/net/*; do
+        [ -e "$_i" ] || continue
+        _name=$(basename "$_i")
+        [ "$_name" = "lo" ] && continue
+        _state=$(cat "$_i/operstate" 2>/dev/null || printf 'unknown')
+        _out="$_out,{\"name\":\"$_name\",\"state\":\"$_state\"}"
+    done
+    printf '%s' "${_out#,}"
+}
+
+cmd_status() {
+    _up=$(cut -d' ' -f1 /proc/uptime 2>/dev/null || printf '0')
+    _up=${_up%%.*}
+    printf '{\n'
+    printf '  "ts": "%s",\n' "$(now_utc)"
+    printf '  "hostname": "%s",\n' "$(json_escape "$(hostname 2>/dev/null || printf unknown)")"
+    printf '  "uptime_seconds": %s,\n' "${_up:-0}"
+    printf '  "rootfs": "%s",\n' "$(rootfs_state)"
+    printf '  "network": [%s],\n' "$(net_interfaces)"
+    printf '  "services": ['
+    _first=1
+    if [ -f "$SERVICES_FILE" ]; then
+        while IFS='|' read -r _name _pidfile _start _desc || [ -n "${_name:-}" ]; do
+            case "$_name" in ''|'#'*) continue ;; esac
+            _pid=$(service_pid "$_pidfile")
+            if pid_alive "$_pid"; then _run=true; else _run=false; _pid=""; fi
+            [ "$_first" -eq 1 ] || printf ','
+            _first=0
+            printf '{"name":"%s","description":"%s","running":%s,"pid":"%s"}' \
+                "$(json_escape "$_name")" "$(json_escape "$_desc")" "$_run" "$_pid"
+        done < "$SERVICES_FILE"
+    fi
+    printf '],\n'
+    printf '  "modules": ['
+    _first=1
+    if [ -f "$MODULES_FILE" ]; then
+        while IFS='|' read -r _name _enabled _desc || [ -n "${_name:-}" ]; do
+            case "$_name" in ''|'#'*) continue ;; esac
+            [ "$_first" -eq 1 ] || printf ','
+            _first=0
+            printf '{"name":"%s","enabled":%s,"description":"%s"}' \
+                "$(json_escape "$_name")" "$_enabled" "$(json_escape "$_desc")"
+        done < "$MODULES_FILE"
+    fi
+    printf ']\n}\n'
+}
+
+cmd_watchdog() {
+    _healed=0; _checked=0
+    [ -f "$SERVICES_FILE" ] || { echo "operatord: no services file at $SERVICES_FILE" >&2; return 1; }
+    while IFS='|' read -r _name _pidfile _start _desc || [ -n "${_name:-}" ]; do
+        case "$_name" in ''|'#'*) continue ;; esac
+        _checked=$((_checked + 1))
+        _pid=$(service_pid "$_pidfile")
+        if pid_alive "$_pid"; then
+            continue
+        fi
+        # Tier 0: restart a crashed service. Free to do alone.
+        sh -c "$_start" >/dev/null 2>&1 || true
+        sleep 1
+        _newpid=$(service_pid "$_pidfile")
+        if pid_alive "$_newpid"; then
+            _healed=$((_healed + 1))
+            log_action "service_restarted" "$_name" \
+                "$_desc was not running, so operatord restarted it. It is running again (pid $_newpid)." \
+                "healed" 0
+        else
+            log_action "service_restart_failed" "$_name" \
+                "$_desc was not running, so operatord tried to restart it. It is still not running." \
+                "failed" 0
+        fi
+    done < "$SERVICES_FILE"
+    printf 'watchdog: checked=%s healed=%s\n' "$_checked" "$_healed"
+    [ "$_healed" -ge 0 ]
+}
+
+cmd_modules() {
+    if [ ! -f "$MODULES_FILE" ]; then echo "no modules registered"; return 0; fi
+    while IFS='|' read -r _name _enabled _desc || [ -n "${_name:-}" ]; do
+        case "$_name" in ''|'#'*) continue ;; esac
+        if [ "$_enabled" = "true" ]; then _s=enabled; else _s=disabled; fi
+        printf '%-16s %-9s %s\n' "$_name" "$_s" "$_desc"
+    done < "$MODULES_FILE"
+}
+
+# Tier 1: back up a config file BEFORE changing it. Reversible, logged.
+cmd_backup_config() {
+    _file="${1:-}"
+    [ -n "$_file" ] && [ -f "$_file" ] || { echo "usage: operatord backup-config <file> (file must exist)" >&2; return 2; }
+    _stamp=$(date '+%Y%m%d-%H%M%S')
+    _dest="$STATE_DIR/backups/$(basename "$_file").$_stamp.bak"
+    cp "$_file" "$_dest" || return 1
+    log_action "config_backed_up" "config" \
+        "operatord backed up $_file to $_dest before any change, so the change can be undone." \
+        "backed_up" 1
+    printf '%s\n' "$_dest"
+}
+
+# Tier 1: replace DEST with SRC, backing DEST up first.
+cmd_apply_config() {
+    _src="${1:-}"; _dest="${2:-}"
+    [ -f "$_src" ] && [ -n "$_dest" ] || { echo "usage: operatord apply-config <src> <dest>" >&2; return 2; }
+    if [ -f "$_dest" ]; then cmd_backup_config "$_dest" >/dev/null || return 1; fi
+    cp "$_src" "$_dest" || return 1
+    log_action "config_applied" "config" \
+        "operatord applied $_src to $_dest. A backup of the previous version was taken first." \
+        "applied" 1
+}
+
+cmd_daemon() {
+    echo "operatord: daemon loop started (interval ${INTERVAL}s, log $LOG_FILE)"
+    while true; do
+        cmd_watchdog >/dev/null 2>&1 || true
+        sleep "$INTERVAL"
+    done
+}
+
+case "${1:-status}" in
+    status) cmd_status ;;
+    watchdog) cmd_watchdog ;;
+    modules|list-modules) cmd_modules ;;
+    backup-config) shift; cmd_backup_config "${1:-}" ;;
+    apply-config) shift; cmd_apply_config "${1:-}" "${2:-}" ;;
+    daemon) cmd_daemon ;;
+    *) echo "usage: operatord {status|watchdog|modules|backup-config <file>|apply-config <src> <dest>|daemon}" >&2; exit 2 ;;
+esac

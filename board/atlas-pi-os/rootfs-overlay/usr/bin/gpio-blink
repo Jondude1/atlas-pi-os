@@ -1,0 +1,12 @@
+#!/bin/sh
+# gpio-blink - STUB for the breadboard LED proof (see SPEC.md).
+# On the Pi: exports a BCM pin via /sys/class/gpio (or gpiod when added),
+# blinks it N times. Off-Pi / without GPIO it explains itself and exits 3.
+PIN="${1:-17}"; COUNT="${2:-5}"
+if [ ! -d /sys/class/gpio ] && [ ! -e /dev/gpiochip0 ]; then
+    echo "gpio-blink: no GPIO hardware visible on this machine - this tool runs on the Pi."
+    echo "gpio-blink: planned proof: LED on BCM $PIN blinks $COUNT times."
+    exit 3
+fi
+echo "gpio-blink: TODO on-Pi implementation (sysfs export BCM $PIN, blink $COUNT x 0.5s)"
+exit 3
