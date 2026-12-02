@@ -1,0 +1,46 @@
+# Atlas Pi OS genimage template - based on upstream Buildroot
+# board/raspberrypi/genimage.cfg.in (2025.02.20). [ATLAS] adds the third,
+# writable config partition. Partition order on the SD card:
+#   p1 boot   (FAT, firmware + kernel + config.txt + cmdline.txt)
+#   p2 rootfs (ext4, mounted READ-ONLY at runtime)
+#   p3 config (ext4, label atlas-config, mounted at /config - the only
+#              persistent writable data: hostname, SSH keys, operatord
+#              state/backups, module config - see SPEC.md section 4)
+image boot.vfat {
+	vfat {
+		files = {
+#BOOT_FILES#
+		}
+	}
+
+	size = 32M
+}
+
+image config.ext4 {
+	ext4 {
+		label = "atlas-config"
+	}
+
+	size = 32M
+}
+
+image sdcard.img {
+	hdimage {
+	}
+
+	partition boot {
+		partition-type = 0xC
+		bootable = "true"
+		image = "boot.vfat"
+	}
+
+	partition rootfs {
+		partition-type = 0x83
+		image = "rootfs.ext4"
+	}
+
+	partition config {
+		partition-type = 0x83
+		image = "config.ext4"
+	}
+}

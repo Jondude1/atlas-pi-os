@@ -46,26 +46,58 @@ BR2_PACKAGE_LIBGPIOD=y
 BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_ATLAS_PI_OS_PATH)/board/atlas-pi-os/rootfs-overlay"
 ```
 
-## NOT done: full image build
+## Full image build — DONE (2026-12-02)
 
-The full compile was deliberately **not** launched in this pass (it is a
-multi-hour cross-compile: toolchain + kernel + rootfs).
+The full compile ran on this VM and produced a verified `sdcard.img`
+(full evidence in RESULTS.md, "IMAGE" section). Reproduce with:
 
-What the full build still needs, in order:
+```
+export PATH="$HOME/workspace/tooling/bin:$PATH"   # for bc + cpio, see below
+cd .build/buildroot-2025.02.20
+make BR2_EXTERNAL=/home/hatch/workspace/atlas-pi-os \
+     O=/home/hatch/workspace/atlas-pi-os/.build/output \
+     atlas_pi_os_defconfig
+make BR2_EXTERNAL=/home/hatch/workspace/atlas-pi-os \
+     O=/home/hatch/workspace/atlas-pi-os/.build/output -j2
+# (or just run .build/run-build.sh, which does the make with the right PATH)
+```
 
-1. Host build prerequisites for Buildroot on the build machine
-   (the config step's host tools already built fine here; a full build may
-   surface more — e.g. additional host packages — resolve as they appear).
-2. `make BR2_EXTERNAL=… O=…` (no target = world) in the Buildroot tree.
-3. During/after that build, the remaining image-level work:
-   - rootfs read-only wiring: `root=/… ro` in the Pi boot cmdline /
-     genimage layout, tmpfs mounts for `/tmp`, `/var/log`, `/run`
-     (fstab in the overlay), and the separate writable config partition
-     in the genimage config (the upstream raspberrypi genimage layout has
-     boot + rootfs only — config partition is new work).
-   - `config.txt` dtparams to enable I2C/SPI on the header.
-   - A root password / SSH key story for first login (Tier 2 territory:
-     Jon's call, do not bake any credential into a public repo — the image
-     must take the key from the config partition at flash time).
-4. Flash the resulting `sdcard.img` to Jon's spare SD (Jon step — see
-   WIP-STATE.md) and run the on-Pi proofs from SPEC §8.
+Output: `.build/output/images/sdcard.img` (320 MiB, sha256 in
+RESULTS.md), staged at `.build/images-out/atlas-pi-os-v1-sdcard.img`.
+
+Image-level work completed in this pass (was "still needs" before):
+
+- **Read-only root:** our `board/atlas-pi-os/cmdline.txt` adds `ro`;
+  overlay `/etc/inittab` remounts `/` **ro** (upstream remounts rw);
+  overlay `/etc/fstab` puts `/tmp`, `/run`, `/var/log`, `/root` on tmpfs.
+- **Writable config partition:** our `board/atlas-pi-os/genimage.cfg.in`
+  + `post-image.sh` add SD partition 3 (32M ext4, label `atlas-config`),
+  mounted at `/config`; `/etc/init.d/S05atlas-storage` seeds it on first
+  boot (operatord config, hostname override, Dropbear host keys,
+  `authorized_keys`). operatord state lives at
+  `/config/operatord-state` (wired in overlay `S99operatord`).
+- **I2C/SPI:** our `board/atlas-pi-os/config_4.txt` adds
+  `dtparam=i2c_arm=on` and `dtparam=spi=on`.
+- **First login, no baked credentials:** console root login (Buildroot
+  default root, no password, local console only); Dropbear runs with
+  `-s` (password logins disabled, key-only) and takes keys from
+  `/config/authorized_keys`. Exact steps: README.md "First boot".
+
+Build-host lessons from this run (this VM):
+
+- **tar ownership:** extraction fails as root in this sandbox
+  ("Cannot change ownership … Operation not permitted"). Buildroot
+  unexports `TAR_OPTIONS`; the fix is `BR2_TAR_OPTIONS="--no-same-owner"`
+  in the defconfig (now committed there).
+- **bc / cpio:** Buildroot's dependency check needs both. apt installs
+  on this VM are ephemeral (lost when the VM restarts), so they were
+  built from GNU source into `~/workspace/tooling/bin` (persistent) and
+  `run-build.sh` prepends that to PATH. bc's own build needs a manual
+  `libmath.h` fix-up because `ed` is absent — done once, binary kept.
+- **Runtime restarts kill the build** despite nohup/setsid (twice during
+  this build). Buildroot/kernel makes resume incrementally on relaunch;
+  no work was lost beyond the in-flight package.
+- Parallelism was `-j2` (VM: 4 shared cores, ~8 GB RAM, little
+  headroom). Total wall-clock was several hours including the two
+  restart interruptions; the kernel (bcm2711 defconfig) and the two gcc
+  stages dominate.

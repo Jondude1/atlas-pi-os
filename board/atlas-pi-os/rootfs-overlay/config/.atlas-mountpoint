@@ -1,0 +1,3 @@
+This directory is the mountpoint for the writable config partition
+(SD partition 3, label atlas-config). At runtime it is covered by that
+partition - see /etc/fstab and /etc/init.d/S05atlas-storage.

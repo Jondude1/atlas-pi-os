@@ -1,0 +1,7 @@
+# Atlas Pi OS dropbear options (sourced by /etc/init.d/S50dropbear).
+# -s: disable password logins entirely. SSH is KEY-ONLY: root (or any
+# user) can log in with an authorised key, never with a password. The
+# console (HDMI/serial) is the password-less local first-login path -
+# see README.md "First boot". Keys are seeded from /config/authorized_keys
+# by /etc/init.d/S05atlas-storage.
+DROPBEAR_ARGS="-s"

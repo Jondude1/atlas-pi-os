@@ -1,0 +1,46 @@
+#!/bin/sh
+# S05atlas-storage - Atlas Pi OS first-boot / config-partition seeding.
+# Runs early (after `mount -a` in inittab sysinit, before S50dropbear and
+# S99operatord). The rootfs is read-only; /config (SD partition 3) is the
+# only persistent writable storage. This script:
+#   1. makes sure /config is mounted and has its directory layout,
+#   2. seeds operatord's editable config (modules/services) from the
+#      image defaults on first boot - later edits on /config win,
+#   3. applies a hostname override from /config/hostname if present,
+#   4. restores Dropbear host keys from /config/dropbear (so the SSH host
+#      identity survives reboots despite /run being tmpfs),
+#   5. installs /config/authorized_keys as root's SSH authorised keys
+#      (/root is tmpfs, so this is re-done every boot).
+case "$1" in
+  start)
+    echo "Atlas: preparing /config..."
+    grep -q ' /config ' /proc/mounts 2>/dev/null || \
+        mount /dev/mmcblk0p3 /config 2>/dev/null || \
+        echo "Atlas: WARNING - config partition not mounted; running without persistent config"
+    if grep -q ' /config ' /proc/mounts 2>/dev/null; then
+        mkdir -p /config/operatord /config/operatord-state/backups /config/dropbear
+        [ -f /config/operatord/modules.conf ]  || cp /etc/operatord/modules.conf  /config/operatord/modules.conf  2>/dev/null
+        [ -f /config/operatord/services.conf ] || cp /etc/operatord/services.conf /config/operatord/services.conf 2>/dev/null
+        [ -f /config/hostname ] && hostname -F /config/hostname 2>/dev/null
+        # Dropbear host keys: /etc/dropbear is a symlink to /var/run/dropbear
+        # (tmpfs). Restore persisted keys before S50dropbear starts.
+        mkdir -p /var/run/dropbear
+        for k in /config/dropbear/dropbear_*_host_key; do
+            [ -f "$k" ] && cp "$k" /var/run/dropbear/ 2>/dev/null
+        done
+        chmod 600 /var/run/dropbear/dropbear_*_host_key 2>/dev/null
+        # Root SSH authorised keys (key-only SSH; see /etc/default/dropbear)
+        if [ -f /config/authorized_keys ]; then
+            mkdir -p /root/.ssh
+            cp /config/authorized_keys /root/.ssh/authorized_keys 2>/dev/null
+            chmod 700 /root/.ssh 2>/dev/null
+            chmod 600 /root/.ssh/authorized_keys 2>/dev/null
+        fi
+    fi
+    ;;
+  stop)
+    ;;
+  *)
+    echo "Usage: $0 {start|stop}"; exit 1 ;;
+esac
+exit 0

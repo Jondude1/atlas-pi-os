@@ -8,9 +8,17 @@ BR2_PACKAGE_HOST_LINUX_HEADERS_CUSTOM_6_6=y
 BR2_TOOLCHAIN_BUILDROOT_CXX=y
 BR2_GLOBAL_PATCH_DIR="board/raspberrypi/patches"
 BR2_DOWNLOAD_FORCE_CHECK_HASHES=y
+# [ATLAS] Build host runs as root in a restricted sandbox where chown to
+# arbitrary uids is not permitted; without this, tar extraction fails
+# ("Cannot change ownership ... Operation not permitted"). Harmless on
+# normal build machines.
+BR2_TAR_OPTIONS="--no-same-owner"
 BR2_SYSTEM_DHCP="eth0"
 BR2_ROOTFS_POST_BUILD_SCRIPT="board/raspberrypi4-64/post-build.sh"
-BR2_ROOTFS_POST_IMAGE_SCRIPT="board/raspberrypi4-64/post-image.sh"
+# [ATLAS] Our post-image script (copy of upstream board/raspberrypi one)
+# generates the image from OUR genimage.cfg.in, which adds the writable
+# config partition. Upstream's script/template only had boot + rootfs.
+BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_ATLAS_PI_OS_PATH)/board/atlas-pi-os/post-image.sh"
 BR2_LINUX_KERNEL=y
 BR2_LINUX_KERNEL_CUSTOM_TARBALL=y
 BR2_LINUX_KERNEL_CUSTOM_TARBALL_LOCATION="$(call github,raspberrypi,linux,576cc10e1ed50a9eacffc7a05c796051d7343ea4)/linux-576cc10e1ed50a9eacffc7a05c796051d7343ea4.tar.gz"
@@ -22,7 +30,11 @@ BR2_PACKAGE_BUSYBOX_SHOW_OTHERS=y
 BR2_PACKAGE_XZ=y
 BR2_PACKAGE_RPI_FIRMWARE=y
 BR2_PACKAGE_RPI_FIRMWARE_VARIANT_PI4=y
-BR2_PACKAGE_RPI_FIRMWARE_CONFIG_FILE="board/raspberrypi4-64/config_4_64bit.txt"
+# [ATLAS] Our config.txt (upstream 64-bit sample + dtparam=i2c_arm=on and
+# dtparam=spi=on for the GPIO header) and our cmdline.txt (adds `ro`:
+# root filesystem mounts read-only - see SPEC.md section 4).
+BR2_PACKAGE_RPI_FIRMWARE_CONFIG_FILE="$(BR2_EXTERNAL_ATLAS_PI_OS_PATH)/board/atlas-pi-os/config_4.txt"
+BR2_PACKAGE_RPI_FIRMWARE_CMDLINE_FILE="$(BR2_EXTERNAL_ATLAS_PI_OS_PATH)/board/atlas-pi-os/cmdline.txt"
 BR2_PACKAGE_KMOD=y
 BR2_PACKAGE_KMOD_TOOLS=y
 BR2_TARGET_ROOTFS_EXT2=y
@@ -44,7 +56,13 @@ BR2_PACKAGE_I2C_TOOLS=y
 BR2_PACKAGE_LIBGPIOD=y
 BR2_PACKAGE_LIBGPIOD_TOOLS=y
 # [ATLAS] operatord + demo service + init script, via rootfs overlay.
-# Read-only-root intent: rootfs is ext2 built by Buildroot; the running
-# system remounts / read-only (fstab/init, see SPEC.md) with tmpfs for
-# /tmp, /var/log and /run, plus a separate writable config partition.
+# Read-only-root wiring (in the overlay): cmdline.txt has `ro`,
+# /etc/inittab remounts / ro (upstream remounts rw), /etc/fstab puts
+# /tmp, /run, /var/log and /root on tmpfs and mounts SD partition 3 at
+# /config (the only persistent writable storage; seeded by
+# /etc/init.d/S05atlas-storage). Dropbear is key-only: overlay
+# /etc/default/dropbear sets DROPBEAR_ARGS="-s" (password logins off);
+# console root login has no password (Buildroot default) and is the
+# local first-login path - NO credential is baked into this repo/image
+# beyond that documented default. See README.md "First boot".
 BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_ATLAS_PI_OS_PATH)/board/atlas-pi-os/rootfs-overlay"

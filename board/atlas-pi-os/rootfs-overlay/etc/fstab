@@ -1,0 +1,20 @@
+# /etc/fstab - Atlas Pi OS
+# Based on Buildroot's skeleton fstab (2025.02.20). [ATLAS] design: the
+# root filesystem stays READ-ONLY (also `ro` in cmdline.txt and the
+# remount,ro in /etc/inittab). Everything volatile is tmpfs (RAM); the
+# ONLY persistent writable storage is the config partition at /config.
+# <file system>	<mount pt>	<type>	<options>		<dump> <pass>
+/dev/root	/		ext4	ro,noauto		0	1
+proc		/proc		proc	defaults		0	0
+devpts		/dev/pts	devpts	defaults,gid=5,mode=620,ptmxmode=0666	0	0
+tmpfs		/dev/shm	tmpfs	mode=1777		0	0
+tmpfs		/tmp		tmpfs	mode=1777		0	0
+tmpfs		/run		tmpfs	mode=0755,nosuid,nodev	0	0
+sysfs		/sys		sysfs	defaults		0	0
+# [ATLAS] volatile system locations in RAM - never written to the SD card
+tmpfs		/var/log	tmpfs	mode=0755,nosuid,nodev	0	0
+tmpfs		/root		tmpfs	mode=0700,nosuid,nodev	0	0
+# [ATLAS] writable config partition (SD partition 3, label atlas-config):
+# hostname override, authorized_keys, dropbear host keys, operatord
+# module config + state/backups. Seeded on first boot by S05atlas-storage.
+/dev/mmcblk0p3	/config		ext4	rw,noatime,nosuid,nodev	0	2

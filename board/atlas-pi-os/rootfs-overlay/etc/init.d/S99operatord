@@ -1,8 +1,34 @@
 #!/bin/sh
 # BusyBox/SysV init script for operatord (NOT systemd).
 DAEMON=/usr/sbin/operatord
+
+# [ATLAS] The rootfs is read-only. When the writable config partition is
+# mounted (see S05atlas-storage), operatord keeps its state (action log +
+# config backups) on it, and the editable module/service config seeded
+# onto it wins over the image defaults in /etc/operatord.
+if grep -q ' /config ' /proc/mounts 2>/dev/null; then
+    export OPERATORD_STATE_DIR=/config/operatord-state
+    [ -f /config/operatord/modules.conf ]  && export OPERATORD_MODULES_FILE=/config/operatord/modules.conf
+    [ -f /config/operatord/services.conf ] && export OPERATORD_SERVICES_FILE=/config/operatord/services.conf
+fi
+
 case "$1" in
-  start) echo "Starting operatord..."; OPERATORD_INTERVAL=30 $DAEMON daemon >/var/log/operatord.log 2>&1 & echo $! > /run/operatord-daemon.pid ;;
+  start)
+    echo "Starting operatord..."
+    # Persist Dropbear host keys to /config so the SSH host identity is
+    # stable across reboots (/run is tmpfs; keys were restored from
+    # /config by S05atlas-storage, or generated fresh by S50dropbear).
+    if grep -q ' /config ' /proc/mounts 2>/dev/null; then
+        mkdir -p /config/dropbear
+        for k in /var/run/dropbear/dropbear_*_host_key; do
+            [ -f "$k" ] && [ ! -f "/config/dropbear/$(basename "$k")" ] && \
+                cp "$k" /config/dropbear/ 2>/dev/null
+        done
+        chmod 600 /config/dropbear/dropbear_*_host_key 2>/dev/null
+    fi
+    OPERATORD_INTERVAL=30 $DAEMON daemon >/var/log/operatord.log 2>&1 &
+    echo $! > /run/operatord-daemon.pid
+    ;;
   stop)  [ -f /run/operatord-daemon.pid ] && kill "$(cat /run/operatord-daemon.pid)" 2>/dev/null; echo "operatord stopped" ;;
   restart) "$0" stop; sleep 1; "$0" start ;;
   status) $DAEMON status ;;

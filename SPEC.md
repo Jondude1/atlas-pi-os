@@ -65,15 +65,17 @@ read-only mode with HA unable to write anything.
 
 - **Read-only root filesystem.** The Buildroot rootfs is mounted `ro`.
   Nothing in normal operation writes to `/`.
-- **RAM for the volatile stuff.** `/tmp`, `/run`, and logs live on tmpfs.
-  operatord's action log is written to the state dir; on the Pi that state
-  dir is tmpfs-backed with periodic (or on-change, throttled) sync to the
-  config partition — the exact sync cadence is a full-build-stage decision
-  and is deliberately *not* per-action SD writes.
-- **Writable config partition (concept for the full build).** A small
-  separate partition holds only: hostname, SSH authorised keys, Wi-Fi
-  config (v1.1), module enablement, config backups. Everything else can be
-  reflashed without losing identity/config.
+- **RAM for the volatile stuff.** `/tmp`, `/run`, `/var/log`, and `/root`
+  live on tmpfs (overlay `/etc/fstab`).
+- **Writable config partition (built — see BUILDROOT.md).** SD partition
+  3 (32M ext4, label `atlas-config`) mounted at `/config` holds only:
+  hostname override, SSH authorised keys, Dropbear host keys, module
+  enablement, config backups. Everything else can be reflashed without
+  losing identity/config. *Build-stage decision (2026-12-02):* operatord's
+  state dir lives directly on this partition
+  (`/config/operatord-state`, wired in `S99operatord`) instead of a
+  tmpfs-plus-sync scheme — simpler, and the writes are small, infrequent
+  JSON-lines appends on a `noatime` mount, not per-action churn.
 - **Power-pull tolerance is a release test**, not a hope: pull power 3×,
   it must boot clean every time (see WIP-STATE.md, remaining work).
 
@@ -85,9 +87,10 @@ read-only mode with HA unable to write anything.
 - Ethernet with DHCP (`eth0`) in v1. Wi-Fi is v1.1 (firmware + config is
   the classic time-sink; it does not gate the operator proof).
 - GPIO / I2C / SPI: `i2c-tools` + `libgpiod` tools in the image; kernel
-  bcm2711 defconfig carries the BCM2835 I2C/SPI drivers. Enabling the
-  header buses via `config.txt` dtparams (`dtparam=i2c_arm=on`,
-  `dtparam=spi=on`) is a full-build-stage step.
+  bcm2711 defconfig carries the BCM2835 I2C/SPI drivers. The header buses
+  are enabled via `config.txt` dtparams (`dtparam=i2c_arm=on`,
+  `dtparam=spi=on`) in our `board/atlas-pi-os/config_4.txt` — verified
+  present in the built image's boot partition (RESULTS.md).
 - Rootfs size in defconfig: 256M (upstream base was 120M).
 
 ## 6. Modules
@@ -120,7 +123,8 @@ operatord is a single POSIX `sh` script + a demo service script.
 ## 8. v1 proof criteria
 
 1. operatord self-heal proof passes on a dev machine (done — RESULTS.md).
-2. Buildroot config loads (done — BUILDROOT.md). Full image compile: TODO.
+2. Buildroot config loads (done — BUILDROOT.md). Full image compile:
+   **done 2026-12-02** — verified `sdcard.img`, see RESULTS.md.
 3. Image boots on the real Pi to a login; SSH in over Ethernet.
 4. Power-pull ×3, still boots clean.
 5. Kill a service on the Pi; operatord heals it and logs it in plain English.
