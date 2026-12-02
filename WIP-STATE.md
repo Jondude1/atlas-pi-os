@@ -66,11 +66,14 @@ in this shell, per the known VM pattern). History:
   log shows the equivalent local commits `d80d5ca` / `9738d55` — API
   pushes create new commit SHAs, so local and remote SHAs differ while
   trees match).
-- Image pass: pushed as a new API commit on top of the remote HEAD,
-  with correct file modes (init/tool scripts 100755). Remote tree
-  verified via API after pushing: file list matches the local tree,
-  **no `.build/` paths, no image files, no secret-pattern files**.
-  The exact commit SHA is recorded in RESULTS.md / the pass report.
+- Image pass: commit `638f3d854029ac6bf43c2a305feec290bcfc01bf` on
+  `main`, pushed via the Git Data API on top of the previous remote
+  HEAD `498f2c3adfeb8a518bfdfd97c7e2912001e83516`, with correct file
+  modes (init/tool scripts 100755 — this also repaired the scaffold
+  push's flattened modes). Remote tree verified via API after pushing:
+  **31 files**, matching the local tree, **no `.build/` paths, no
+  image files, no secret-pattern files** (`bad_paths: []`).
+  (This WIP note itself was added in a follow-up commit on top.)
 
 ## Remaining
 
