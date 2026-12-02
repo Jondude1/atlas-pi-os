@@ -33,12 +33,19 @@ Last updated: 2026-12-01 (ET) / 2026-12-02 (UTC), v1 scaffold pass.
       `make … atlas_pi_os_defconfig` exit 0, `.config` (127K) contains
       Dropbear / i2c-tools / libgpiod / rootfs overlay. Evidence: BUILDROOT.md.
 - [x] All shell scripts pass `sh -n` syntax check.
-- [ ] Push to Jondude1/atlas-pi-os verified via API — see "Push" below.
+- [x] Push to Jondude1/atlas-pi-os verified via API — see "Push" below.
 
 ## Push
 
-_Pending at time of writing — updated after the push attempt, with the
-remote commit SHA and API tree verification recorded here._
+Pushed via the GitHub Git Data API (plain `git push` has no credentials in
+this shell, per the known VM pattern; the API push used the remote's HEAD
+as its base). Verified via API after pushing:
+
+- Scaffold commit: `336f645c33476eb84fae8629b66e22ad20096b1c` on `main`
+- Remote tree listing confirmed: **22 files**, matching the local tree,
+  **no `.build/` paths and no secret-pattern files** (`bad_paths: []`)
+- This WIP update was pushed as a follow-up commit on top; its SHA is the
+  current `main` HEAD in github.com/Jondude1/atlas-pi-os.
 
 ## Remaining
 
